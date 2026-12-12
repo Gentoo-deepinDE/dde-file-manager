@@ -193,7 +193,7 @@ public:
 
 private:
     QList<T> *myList;   // 当前的QList
-    QMutex mutable mutex;   // 当前的锁
+    QMutex mutex;   // 当前的锁
 };
 /*!
  * \class DThreadMap 线程安全的Map

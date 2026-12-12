@@ -3,12 +3,12 @@
 if(NOT TARGET Dde::Shell)
     find_package(DDEShell REQUIRED)
 endif()
-# The plugin needs the updated dock API shipped in dde-shell 2.0.62
-# (dock/foldercontent.h, Dde::ShellDock). Skip gracefully on older dde-shell
-# versions instead of failing the whole build.
-find_package(DDEShellDock 2.0.62 QUIET)
+# The plugin needs the dock folder-content API (dock/foldercontent.h,
+# Dde::ShellDock). dde-shell 6.3.0 ships it but still reports the placeholder
+# CMake version 1.99.0, so probe for the target instead of a minimum version.
+find_package(DDEShellDock QUIET)
 if(NOT TARGET Dde::ShellDock)
-    message(STATUS "dde-shell >= 2.0.62 not found, skipping folder-content plugin")
+    message(STATUS "Dde::ShellDock not found, skipping folder-content plugin")
     return()
 endif()
 find_package(Qt6 REQUIRED COMPONENTS Core Gui Quick Concurrent Network)

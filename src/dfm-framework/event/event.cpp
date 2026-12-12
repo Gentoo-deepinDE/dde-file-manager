@@ -5,6 +5,8 @@
 #include <dfm-framework/event/event.h>
 
 DPF_BEGIN_NAMESPACE
+EventConverterFunc EventConverter::convertFunc {};
+
 class EventPrivate
 {
 public:

@@ -33,9 +33,7 @@
 #include <poppler/cpp/poppler-page.h>
 #include <poppler/cpp/poppler-page-renderer.h>
 
-#ifndef DFM_DISABLE_APPIMAGE
 #include <appimage/appimage.h>
-#endif
 
 static constexpr char kFormat[] { ".png" };
 
@@ -571,11 +569,6 @@ QImage ThumbnailCreators::pdfThumbnailCreator(const QString &filePath, Thumbnail
 
 QImage ThumbnailCreators::appimageThumbnailCreator(const QString &filePath, ThumbnailSize size)
 {
-#ifdef DFM_DISABLE_APPIMAGE
-    Q_UNUSED(filePath);
-    Q_UNUSED(size);
-    return QImage();
-#else
     qCDebug(logDFMBase) << "thumbnail: creating AppImage thumbnail for:" << filePath << "size:" << size;
 
     // 1. Check if AppImage exists
@@ -628,7 +621,6 @@ QImage ThumbnailCreators::appimageThumbnailCreator(const QString &filePath, Thum
 
     qCDebug(logDFMBase) << "thumbnail: AppImage thumbnail created successfully for:" << filePath;
     return icon;
-#endif
 }
 
 QImage ThumbnailCreators::pptxThumbnailCreator(const QString &filePath, ThumbnailSize size)

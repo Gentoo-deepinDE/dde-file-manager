@@ -82,7 +82,11 @@ inline void threadEventAlert(EventType type)
 class EventConverter
 {
 public:
-    static inline EventConverterFunc convertFunc {};
+    // All dynamically loaded plugins must use the framework's single callback.
+    // With an inline variable every plugin gets its own copy, so plugins that
+    // did not register the converter themselves cannot resolve event topics
+    // (slots/hooks appear as "invalid" and cross-plugin calls return empty).
+    static EventConverterFunc convertFunc;
     static void registerConverter(const EventConverterFunc &func)
     {
         static std::once_flag flag;

@@ -1,13 +1,15 @@
-# dde-file-manager packaging source snapshot
+# dde-file-manager
 
-This repository is not the upstream `dde-file-manager` project. It is the
-build-ready source snapshot shared by the Gentoo DDE overlay and the Ubuntu
-`ubuntu-deepinde` PPA.
+Shared, distribution-neutral source snapshot for the two packaging targets:
 
-- Upstream: https://github.com/linuxdeepin/dde-file-manager
-- Version: 6.6.13
-- Overlay patches and Qt 6 narrowing fixes are already merged.
+- Gentoo overlay: https://github.com/Gentoo-deepinDE/dde-overlay
+- Ubuntu 26.04 packaging: https://github.com/Gentoo-deepinDE/ubuntu-dde
 
-Patches are maintained in
-https://github.com/Gentoo-deepinDE/dde-overlay
-(`dde-base/dde-file-manager/files/`).
+The overlay is the source of truth for versions, patches and build
+decisions.  This tree contains the build-ready source without Debian
+packaging; the `debian/` directory lives in
+`ubuntu-dde/packages/dde-file-manager`.  Upstream README files are kept as
+`README.upstream*.md`.
+
+Upstream: https://github.com/linuxdeepin/dde-file-manager
+Snapshot: 6.6.13

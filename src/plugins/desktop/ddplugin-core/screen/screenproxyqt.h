@@ -9,7 +9,10 @@
 
 #include <dfm-base/interfaces/screen/abstractscreenproxy.h>
 
+#include <QStringList>
+
 class QScreen;
+class QTimer;
 
 DDPCORE_BEGIN_NAMESPACE
 
@@ -33,6 +36,7 @@ private slots:
     void onScreenGeometryChanged(const QRect &);
     void onScreenAvailableGeometryChanged(const QRect &);
     void onDockChanged();
+    void checkScreensReady();
 
 protected:
     void processEvent() override;
@@ -42,9 +46,15 @@ protected:
 private:
     void connectScreen(DFMBASE_NAMESPACE::ScreenPointer);
     void disconnectScreen(DFMBASE_NAMESPACE::ScreenPointer);
+    QStringList validScreensSignature() const;
+    void ensureScreenRetry();
 
 private:
     QMap<QScreen *, DFMBASE_NAMESPACE::ScreenPointer> screenMap;
+    QTimer *screenRetryTimer = nullptr;
+    int screenRetryTicks = 0;
+    QStringList lastValidScreens;
+    bool signalsConnected = false;
 };
 
 DDPCORE_END_NAMESPACE
