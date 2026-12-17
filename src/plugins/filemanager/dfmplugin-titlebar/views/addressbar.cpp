@@ -37,24 +37,6 @@
 
 using namespace dfmplugin_titlebar;
 
-namespace {
-/*!
- * \brief Whether the completion popup must avoid the Wayland grabbing-popup path.
- *
- * QCompleter::setPopup() forces Qt::Popup.  On Wayland a grabbing popup takes
- * keyboard focus away from the address bar.  While the completion popup is
- * shown and hidden on every edit, the key release can be lost and the
- * compositor keeps repeating the last key.  A Qt::ToolTip is still an
- * xdg_popup anchored to the address bar, but it does not grab the keyboard
- * and does not require QWaylandDisplay::lastInputDevice().
- */
-bool useNonGrabbingCompleterPopup()
-{
-    static const bool wayland = QGuiApplication::platformName().startsWith(QLatin1String("wayland"));
-    return wayland;
-}
-}   // namespace
-
 /*!
  * \class AddressBarPrivate
  * \brief parent
@@ -135,10 +117,8 @@ void AddressBarPrivate::initData()
     urlCompleter = new QCompleter(this);
     setCompleter(urlCompleter);
 
-    // 设置补全选择组件为popup的焦点。Wayland 下补全列表不能抓键盘，
-    // 焦点必须留在地址栏，否则弹出/关闭过程中会丢失 key release。
-    if (!useNonGrabbingCompleterPopup())
-        completerView->setFocus(Qt::FocusReason::PopupFocusReason);
+    // 设置补全选择组件为popup的焦点
+    completerView->setFocus(Qt::FocusReason::PopupFocusReason);
 
     updateHistory();
 }
@@ -163,17 +143,6 @@ void AddressBarPrivate::setCompleter(QCompleter *c)
 
     urlCompleter->setModel(&completerModel);
     urlCompleter->setPopup(completerView);
-    if (useNonGrabbingCompleterPopup()) {
-        // QCompleter::setPopup() forces Qt::Popup.  Replace the window type
-        // after it has been set: on Wayland a Qt::Popup grabs the keyboard,
-        // while a Qt::ToolTip is an xdg_popup anchored to the address bar
-        // without a keyboard grab.
-        Qt::WindowFlags flags = completerView->windowFlags();
-        flags &= ~Qt::WindowFlags(Qt::WindowType_Mask);
-        flags |= Qt::ToolTip | Qt::WindowDoesNotAcceptFocus;
-        completerView->setWindowFlags(flags);
-        completerView->setAttribute(Qt::WA_ShowWithoutActivating);
-    }
     urlCompleter->setCompletionMode(QCompleter::PopupCompletion);
     urlCompleter->setCaseSensitivity(Qt::CaseSensitive);
     urlCompleter->setMaxVisibleItems(10);
@@ -279,8 +248,7 @@ void AddressBarPrivate::doComplete()
         completerView->setFixedHeight(h < kCompleterMaxHeight ? h : kCompleterMaxHeight);
     }
     completerView->show();
-    if (!useNonGrabbingCompleterPopup())
-        completerView->activateWindow();
+    completerView->activateWindow();
 
     return;
 }
@@ -656,8 +624,7 @@ void AddressBar::keyPressEvent(QKeyEvent *e)
         default:
             break;
         }
-        if (!useNonGrabbingCompleterPopup())
-            setFocus();
+        setFocus();
     } else {
         // If no compiler
         switch (e->key()) {

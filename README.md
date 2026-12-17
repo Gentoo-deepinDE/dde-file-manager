@@ -12,4 +12,4 @@ packaging; the `debian/` directory lives in
 `README.upstream*.md`.
 
 Upstream: https://github.com/linuxdeepin/dde-file-manager
-Snapshot: 6.6.13
+Snapshot: 6.6.16
