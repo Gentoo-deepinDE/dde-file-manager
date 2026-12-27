@@ -66,7 +66,9 @@ public:
     QList<QAction *> toolBarActionList() const override;
     QList<QUrl> selectedUrlList() const override;
     void refresh() override;
+    void refreshEmptyTip();
     void doItemsLayout() override;
+    void reset() override;
 
     void setViewMode(DFMBASE_NAMESPACE::Global::ViewMode mode);
     DFMBASE_NAMESPACE::Global::ViewMode currentViewMode() const;

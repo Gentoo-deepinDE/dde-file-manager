@@ -429,10 +429,34 @@ void FileView::refresh()
     });
 }
 
+void FileView::refreshEmptyTip()
+{
+    updateContentLabel();
+}
+
 void FileView::doItemsLayout()
 {
     if (rootIndex().isValid())
         DListView::doItemsLayout();
+}
+
+void FileView::reset()
+{
+    // QAbstractItemView clears rootIndex() before/invoking reset() when the
+    // model resets. The preserve load strategy (smart directory, search)
+    // resets the model for empty results and refreshes through the model
+    // without calling setRootUrl() again; without restoring the root index
+    // the view never renders later non-empty batches even though the model
+    // still reports rows (and the status bar shows their count).
+    DListView::reset();
+    if (rootIndex().isValid())
+        return;
+
+    if (auto *fileModel = model()) {
+        const QModelIndex root = fileModel->rootIndex();
+        if (root.isValid())
+            setRootIndex(root);
+    }
 }
 
 FileViewModel *FileView::model() const
@@ -2713,7 +2737,29 @@ void FileView::updateContentLabel()
         // set custom empty tips
         const FileInfoPointer &fileInfo = model()->fileInfo(rootIndex());
         if (fileInfo) {
-            d->contentLabel->setText(fileInfo->viewOfTip(ViewInfoType::kEmptyDir));
+            const QString title = fileInfo->viewOfTip(ViewInfoType::kEmptyDir);
+            const QString description = fileInfo->viewOfTip(ViewInfoType::kEmptyDirDescription);
+            if (description.isEmpty()) {
+                d->contentLabel->setTextFormat(Qt::PlainText);
+                d->contentLabel->setText(title);
+            } else {
+                // Design (UOS V25 controls / H4 Align-Center): title and detail
+                // share 14px regular weight and 18px line height; the detail is
+                // the same color at 60% opacity, 10px below the title. Colors
+                // follow the current palette so both themes stay correct.
+                const QColor base = palette().color(QPalette::WindowText);
+                QColor titleColor = base;
+                titleColor.setAlphaF(0.7);
+                QColor detailColor = base;
+                detailColor.setAlphaF(0.7 * 0.6);
+                const QString html = QStringLiteral(
+                        "<div align=\"center\" style=\"font-size:14px; line-height:18px; color:%1;\">%2</div>"
+                        "<div align=\"center\" style=\"font-size:14px; line-height:18px; color:%3; margin-top:10px;\">%4</div>")
+                        .arg(titleColor.name(QColor::HexArgb), title.toHtmlEscaped(),
+                             detailColor.name(QColor::HexArgb), description.toHtmlEscaped());
+                d->contentLabel->setTextFormat(Qt::RichText);
+                d->contentLabel->setText(html);
+            }
             d->contentLabel->adjustSize();
         } else {
             d->contentLabel->setText(QString());

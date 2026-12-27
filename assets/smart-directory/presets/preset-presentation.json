@@ -1,0 +1,12 @@
+{
+    "schemaVersion": 1,
+    "kind": "preset",
+    "id": "preset-presentation",
+    "order": 30,
+    "name": "Presentations",
+    "description": "PowerPoint, ODP and other presentations",
+    "rootSpec": { "kind": "home" },
+    "targets": ["fileName", "content"],
+    "fileTypes": ["presentation"],
+    "excludePaths": ["$HOME/.cache", "$HOME/.local/share/Trash"]
+}

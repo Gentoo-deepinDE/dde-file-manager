@@ -113,6 +113,10 @@ void SearchEditWidget::deactivateEdit()
     if (wasChecked)
         TitleBarEventCaller::sendShowFilterView(this, false);
 
+    // A consumer-owned filter (home page) must clear its cards as well.
+    if (!searchEdit->text().isEmpty())
+        TitleBarHelper::handleSearchRequestCleared(this);
+
     searchEdit->clearEdit();
     searchEdit->clearFocus();
     if (parentWidget())
@@ -236,8 +240,12 @@ void SearchEditWidget::onTextEdited(const QString &text)
 
     if (text.isEmpty()) {
         fmDebug() << "Search text is empty, stopping search and navigating back";
-        stopSearch();
-        quitSearch();
+        // Clear a consumer-side filter (home page cards) but do not run the
+        // normal search-quit flow: it would CD back to the previous URL.
+        TitleBarHelper::handleSearchRequestCleared(this);
+        lastSearchTime = 0;
+        lastExecutedSearchText.clear();
+        delayTimer->stop();
         return;
     }
 
@@ -310,6 +318,13 @@ bool SearchEditWidget::eventFilter(QObject *watched, QEvent *event)
                 if (searchEdit->text().isEmpty()) {
                     // Already cleared: lose focus and collapse search box
                     deactivateEdit();
+                } else if (TitleBarHelper::interceptSearchRequest(this, searchEdit->text())) {
+                    // A consumer (e.g. home-page card name filter) owns this
+                    // search box; just clear it instead of running quitSearch(),
+                    // which would CD back to the previous url.
+                    clearConsumerSearchState();
+                    searchEdit->clearEdit();
+                    TitleBarHelper::handleSearchRequestCleared(this);
                 } else {
                     // Has text: quit search, CD back, but keep focus
                     quitSearch();
@@ -391,6 +406,13 @@ void SearchEditWidget::initConnect()
     connect(searchButton, &DIconButton::clicked, this, &SearchEditWidget::expandSearchEdit);
     connect(searchEdit, &DSearchEdit::textEdited, this, &SearchEditWidget::onTextEdited, Qt::QueuedConnection);
     connect(searchEdit, &DSearchEdit::searchAborted, this, [this]() {
+        // Emitted when the built-in clear button is clicked. dtkwidget clears
+        // the text programmatically there, so no textEdited() arrives and
+        // quitSearch() alone is a no-op for pages that filter in place (the
+        // smart-directory home page keeps its cards filtered forever). Drop the
+        // pending state and explicitly tell the consumer the request is gone.
+        clearConsumerSearchState();
+        TitleBarHelper::handleSearchRequestCleared(this);
         quitSearch();
         quitSearchActive = false;
     });
@@ -547,6 +569,21 @@ void SearchEditWidget::applyLayoutDirectly(int targetWidth, bool showSearchEdit,
     searchButton->setVisible(showSearchButton);
     advancedButton->setVisible(showAdvancedButton);
     setFixedWidth(targetWidth);
+}
+
+void SearchEditWidget::clearConsumerSearchState()
+{
+    // A consumer-owned search box (e.g. the smart-directory home-page card
+    // filter) filters the current page in place: no URL change happens, and the
+    // clear button clears the text without textEdited(). Reset the delayed
+    // search and the "already executed" guard, otherwise a pending search would
+    // re-apply the filter on an empty box and re-typing the same keyword would
+    // be swallowed by performSearch().
+    pendingSearchText.clear();
+    lastSearchTime = 0;
+    lastExecutedSearchText.clear();
+    if (delayTimer && delayTimer->isActive())
+        delayTimer->stop();
 }
 
 void SearchEditWidget::quitSearch()

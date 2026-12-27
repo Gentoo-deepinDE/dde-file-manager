@@ -42,6 +42,24 @@ add_library(${BIN_NAME}
 # Configure library using unified configuration function
 dfm_configure_base_library(${BIN_NAME})
 
+# Shared index client DBus interfaces (used by search and smartdirectory).
+set(TEXTINDEX_DBUS_INTERFACE_FILE "${DFM_ASSETS_DIR}/dbus/org.deepin.Filemanager.TextIndex.xml")
+set(OCRINDEX_DBUS_INTERFACE_FILE "${DFM_ASSETS_DIR}/dbus/org.deepin.Filemanager.OcrIndex.xml")
+set(FILENAMEINDEX_DBUS_INTERFACE_FILE "${DFM_ASSETS_DIR}/dbus/org.deepin.Filemanager.FileNameIndex.xml")
+set(DFM_BASE_INDEX_DBUS_SOURCES)
+if(EXISTS "${TEXTINDEX_DBUS_INTERFACE_FILE}")
+    qt_add_dbus_interface(DFM_BASE_INDEX_DBUS_SOURCES ${TEXTINDEX_DBUS_INTERFACE_FILE} textindex_interface)
+endif()
+if(EXISTS "${OCRINDEX_DBUS_INTERFACE_FILE}")
+    qt_add_dbus_interface(DFM_BASE_INDEX_DBUS_SOURCES ${OCRINDEX_DBUS_INTERFACE_FILE} ocrindex_interface)
+endif()
+if(EXISTS "${FILENAMEINDEX_DBUS_INTERFACE_FILE}")
+    qt_add_dbus_interface(DFM_BASE_INDEX_DBUS_SOURCES ${FILENAMEINDEX_DBUS_INTERFACE_FILE} filenameindex_interface)
+endif()
+if(DFM_BASE_INDEX_DBUS_SOURCES)
+    target_sources(${BIN_NAME} PRIVATE ${DFM_BASE_INDEX_DBUS_SOURCES})
+endif()
+
 # ICU: utils/collation/icucollationstrategy.cpp 使用 ucol_* 做本地化排序
 # （zh_CN 下清除脚本重排）。libicu-dev 已在 debian/control Build-Depends。
 find_package(ICU COMPONENTS i18n uc REQUIRED)
@@ -91,16 +109,10 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${BIN_NAME}.pc DESTINATION ${CMAKE_INS
 configure_file(${PROJECT_SOURCE_DIR}/assets/dev/${BIN_NAME}/${BIN_NAME}Config.cmake.in ${BIN_NAME}Config.cmake @ONLY)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/${BIN_NAME}Config.cmake DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/${BIN_NAME})
 
-set(DLNFS_SCRIPT ${AssetsPath}/scripts/dfm-dlnfs-automount)
-install(FILES ${DLNFS_SCRIPT} DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/deepin/dde-file-manager)
-
-set(DLNFS_SCRIPT_LAUNCHER ${AssetsPath}/scripts/99dfm-dlnfs-automount)
-install(FILES ${DLNFS_SCRIPT_LAUNCHER} DESTINATION ${CMAKE_INSTALL_SYSCONFDIR}/X11/Xsession.d)
-
-set(DFM_DLNFS_SCRIPT_LAUNCHER
+set(DFM_BIN_SCRIPTS
     ${AssetsPath}/scripts/dde-file-manager
     ${AssetsPath}/scripts/file-manager.sh)
-install(PROGRAMS ${DFM_DLNFS_SCRIPT_LAUNCHER} DESTINATION bin)
+install(PROGRAMS ${DFM_BIN_SCRIPTS} DESTINATION bin)
 
 set(Mimetypes "${ShareDir}/mimetypes")
 FILE(GLOB MIMETYPE_FILES ${AssetsPath}/mimetypes/*)
@@ -132,6 +144,7 @@ INSTALL_DCONFIG("org.deepin.dde.file-manager.json")
 INSTALL_DCONFIG("org.deepin.dde.file-manager.plugins.json")
 INSTALL_DCONFIG("org.deepin.dde.file-manager.view.json")
 INSTALL_DCONFIG("org.deepin.dde.file-manager.animation.json")
+INSTALL_DCONFIG("org.deepin.dde.file-manager.customization.json")
 # textindex dconfig schema stays owned by dde-file-manager permanently (C5);
 # the index service itself now lives in deepin-anything-index.
 INSTALL_DCONFIG("org.deepin.dde.file-manager.textindex.json")

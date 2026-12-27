@@ -42,6 +42,7 @@ class Workspace : public dpf::Plugin
     DPF_EVENT_REG_SLOT(slot_GetCustomTopWidgetVisible)
     DPF_EVENT_REG_SLOT(slot_CheckSchemeViewIsFileView)
     DPF_EVENT_REG_SLOT(slot_RefreshDir)
+    DPF_EVENT_REG_SLOT(slot_View_RefreshEmptyTip)
 
     DPF_EVENT_REG_SLOT(slot_View_SetCustomViewProperty)
     DPF_EVENT_REG_SLOT(slot_View_GetVisualGeometry)
@@ -99,6 +100,9 @@ class Workspace : public dpf::Plugin
     DPF_EVENT_REG_HOOK(hook_ShortCut_MoveToTrash)
     DPF_EVENT_REG_HOOK(hook_ShortCut_EnterPressed)
     DPF_EVENT_REG_HOOK(hook_ShortCut_PreViewFiles)
+    DPF_EVENT_REG_HOOK(hook_ShortCut_UndoFiles)
+    DPF_EVENT_REG_HOOK(hook_ShortCut_RedoFiles)
+    DPF_EVENT_REG_HOOK(hook_ShortCut_TouchFolder)
 
     DPF_EVENT_REG_HOOK(hook_Delegate_PaintListItem)
     DPF_EVENT_REG_HOOK(hook_Delegate_LayoutText)
