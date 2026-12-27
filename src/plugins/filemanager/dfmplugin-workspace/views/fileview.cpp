@@ -2065,6 +2065,7 @@ void FileView::startDrag(Qt::DropActions supportedActions)
         else if (supportedActions & Qt::CopyAction && dragDropMode() != QAbstractItemView::InternalMove)
             dropAction = Qt::CopyAction;
 
+        WindowUtils::adjustDragActions(&supportedActions, &dropAction);
         drag->exec(supportedActions, dropAction);
     }
 }
@@ -2500,6 +2501,9 @@ void FileView::rowsAboutToBeRemoved(const QModelIndex &parent, int start, int en
 
 void FileView::showEvent(QShowEvent *event)
 {
+    if (itemDelegate())
+        itemDelegate()->hideNotEditingIndexWidget();
+
     DListView::showEvent(event);
     focusOnView();
 

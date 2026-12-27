@@ -149,8 +149,8 @@ bool CoreHelper::eventFilter(QObject *watched, QEvent *event)
     // we need all components to be displayed at the same time
     // when the window is showed
     if (type == QEvent::Show) {
-        int windowCount { static_cast<int>(FMWindowsIns.windowIdList().size()) };
-        int lazyCount { static_cast<int>(DPF_NAMESPACE::LifeCycle::lazyLoadList().size()) };
+        int windowCount { FMWindowsIns.windowIdList().size() };
+        int lazyCount { DPF_NAMESPACE::LifeCycle::lazyLoadList().size() };
         if (windowCount > 1 || lazyCount == 0) {
             fmDebug("Show full window, win count %d, lazy count %d", windowCount, lazyCount);
             window->removeEventFilter(this);

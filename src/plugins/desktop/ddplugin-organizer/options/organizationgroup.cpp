@@ -84,7 +84,7 @@ void OrganizationGroup::enableHideAllChanged(bool enable)
 
 QLayout *OrganizationGroup::buildTypeLayout()
 {
-    int count { static_cast<int>(currentClass->subWidgets().size()) };
+    int count { currentClass->subWidgets().size() };
     QGridLayout *gridLayout { new QGridLayout };
     gridLayout->setSpacing(1);
     if (count <= 1)

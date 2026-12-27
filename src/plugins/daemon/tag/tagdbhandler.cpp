@@ -127,7 +127,7 @@ QVariant TagDbHandler::getSameTagsOfDiffUrls(const QStringList &urlList)
             ++tagCount[tagName];
     }
 
-    int size { static_cast<int>(urlList.size()) };
+    int size { urlList.size() };
     QStringList sameTags;
     QMap<QString, int>::const_iterator ct = tagCount.begin();
     for (; ct != tagCount.end(); ++ct) {

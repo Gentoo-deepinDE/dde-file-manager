@@ -13,17 +13,10 @@ function(dfm_configure_base_library target_name)
     find_package(dfm${DTK_VERSION_MAJOR}-io REQUIRED)
     find_package(dfm${DTK_VERSION_MAJOR}-mount REQUIRED)
     find_package(dfm${DTK_VERSION_MAJOR}-burn REQUIRED)
-    if(OPT_ENABLE_APPIMAGE)
-        find_package(libappimage REQUIRED)
-        set(DFM_APPIMAGE_LIBRARIES libappimage)
-        set(DFM_APPIMAGE_PC_REQUIRES "libappimage " PARENT_SCOPE)
-        add_compile_definitions(DFM_ENABLE_APPIMAGE)
-    else()
-        set(DFM_APPIMAGE_LIBRARIES "")
-        set(DFM_APPIMAGE_PC_REQUIRES "" PARENT_SCOPE)
-    endif()
     find_package(PkgConfig REQUIRED)
     
+    add_compile_definitions(DFM_DISABLE_APPIMAGE)
+
     # System dependencies
     pkg_check_modules(gio REQUIRED gio-unix-2.0 IMPORTED_TARGET)
     pkg_check_modules(mount REQUIRED mount IMPORTED_TARGET)
@@ -89,7 +82,6 @@ function(dfm_configure_base_library target_name)
         PRIVATE
             poppler-cpp
             ${LIBHEIF_LIBRARIES}
-            ${DFM_APPIMAGE_LIBRARIES}
             PkgConfig::MINIZIP
     )
 

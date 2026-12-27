@@ -3,16 +3,58 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "stubext.h"
-#include "plugins/common/dfmplugin-utils/shred/fileshredworker.h"
 
 #include <QSignalSpy>
 #include <QProcess>
+#include <QTemporaryDir>
 #include <QDir>
 #include <QFile>
+#include <QUrl>
 
 #include <gtest/gtest.h>
 
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+#include <cerrno>
+#include <cstring>
+
+// 需要直接校验「文件是否真的被删掉」的判定、失败文本格式化等内部逻辑
+#define private public
+#include "plugins/common/dfmplugin-utils/shred/fileshredworker.h"
+#undef private
+
 using namespace dfmplugin_utils;
+
+namespace {
+
+/*! 创建一个真实的 unix 域套接字文件，返回路径；失败返回空串 */
+QString createUnixSocket(const QString &path)
+{
+    const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    if (fd < 0)
+        return QString();
+
+    struct sockaddr_un addr;
+    ::memset(&addr, 0, sizeof(addr));
+    addr.sun_family = AF_UNIX;
+
+    const QByteArray nativePath = QFile::encodeName(path);
+    if (nativePath.size() >= static_cast<int>(sizeof(addr.sun_path))) {
+        ::close(fd);
+        return QString();
+    }
+    ::memcpy(addr.sun_path, nativePath.constData(), nativePath.size());
+
+    const bool ok = ::bind(fd, reinterpret_cast<struct sockaddr *>(&addr), sizeof(addr)) == 0;
+    ::close(fd);   // 关掉 fd 后套接字文件仍留在文件系统上，正是本次要处理的场景
+
+    return ok ? path : QString();
+}
+
+}   // namespace
 
 class UT_FileShredWorker : public testing::Test
 {
@@ -27,9 +69,36 @@ protected:
         delete worker;
         worker = nullptr;
         stub.clear();
+        m_startCalls = 0;
+    }
+
+    /*! 只统计 shred 进程启动次数（不真正执行 shred） */
+    void installShredStartCounter()
+    {
+        m_startCalls = 0;
+        stub.set_lamda(static_cast<void (QProcess::*)(const QString &, const QStringList &, QIODevice::OpenMode)>(&QProcess::start),
+                       [this](QProcess *, const QString &, const QStringList &, QIODevice::OpenMode) {
+                           __DBG_STUB_INVOKE__
+                           ++m_startCalls;
+                       });
+        stub.set_lamda(ADDR(QProcess, waitForStarted), []() {
+            __DBG_STUB_INVOKE__
+            return true;
+        });
+        stub.set_lamda(static_cast<QProcess::ProcessState (QProcess::*)() const>(&QProcess::state),
+                       []() -> QProcess::ProcessState {
+                           __DBG_STUB_INVOKE__
+                           return QProcess::NotRunning;
+                       });
+        stub.set_lamda(static_cast<int (QProcess::*)() const>(&QProcess::exitCode),
+                       []() -> int {
+                           __DBG_STUB_INVOKE__
+                           return 0;
+                       });
     }
 
     FileShredWorker *worker { nullptr };
+    int m_startCalls { 0 };
     stub_ext::StubExt stub;
 };
 
@@ -75,41 +144,49 @@ TEST_F(UT_FileShredWorker, shredFile_StopRequested_EmitsCancelled)
     }
 }
 
-TEST_F(UT_FileShredWorker, shredFile_SymLink_RemovesFile)
+// 符号链接的处理语义是「只删链接本身，不碰源文件」，因此判定必须用 lstat 而不是 stat
+TEST_F(UT_FileShredWorker, shredFile_SymLink_RemovesLinkOnly)
 {
-    bool removeCalled = false;
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
 
-    stub.set_lamda(static_cast<bool (*)(const QString &)>(&QFile::remove),
-                   [&removeCalled](const QString &) -> bool {
+    const QString target = tempDir.filePath("target.txt");
+    const QString link = tempDir.filePath("link.txt");
+    {
+        QFile f(target);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("payload");
+    }
+    ASSERT_TRUE(QFile::link(target, link));
+
+    int startCalls = 0;
+    stub.set_lamda(static_cast<void (QProcess::*)(const QString &, const QStringList &, QIODevice::OpenMode)>(&QProcess::start),
+                   [&startCalls](QProcess *, const QString &, const QStringList &, QIODevice::OpenMode) {
                        __DBG_STUB_INVOKE__
-                       removeCalled = true;
-                       return true;
+                       ++startCalls;
                    });
 
-    stub.set_lamda(ADDR(QFileInfo, isSymLink),
-                   [](QFileInfo *) -> bool {
-                       __DBG_STUB_INVOKE__
-                       return true;
-                   });
+    QSignalSpy finishedSpy(worker, &FileShredWorker::finished);
+    worker->shredFile({ QUrl::fromLocalFile(link) });
 
-    worker->shredFile({ QUrl::fromLocalFile("/tmp/symlink") });
-
-    EXPECT_TRUE(removeCalled);
+    EXPECT_EQ(startCalls, 0);          // 符号链接不该交给 shred
+    EXPECT_FALSE(QFile::exists(link)); // 链接本身被删掉
+    EXPECT_TRUE(QFile::exists(target));// 源文件必须还在
+    ASSERT_EQ(finishedSpy.count(), 1);
+    EXPECT_TRUE(finishedSpy.takeFirst().at(0).toBool());
 }
 
 TEST_F(UT_FileShredWorker, shredFile_ProcessStartFailed_EmitsFailure)
 {
-    stub.set_lamda(ADDR(QFileInfo, isSymLink),
-                   [](QFileInfo *) -> bool {
-                       __DBG_STUB_INVOKE__
-                       return false;
-                   });
+    QTemporaryDir tempDir;
+    ASSERT_TRUE(tempDir.isValid());
 
-    stub.set_lamda(ADDR(QFileInfo, isDir),
-                   [](QFileInfo *) -> bool {
-                       __DBG_STUB_INVOKE__
-                       return false;
-                   });
+    const QString path = tempDir.filePath("normal.txt");
+    {
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("payload");
+    }
 
     stub.set_lamda(ADDR(QProcess, waitForStarted),
                    [](QProcess *, int) -> bool {
@@ -119,7 +196,7 @@ TEST_F(UT_FileShredWorker, shredFile_ProcessStartFailed_EmitsFailure)
 
     QSignalSpy finishedSpy(worker, &FileShredWorker::finished);
 
-    worker->shredFile({ QUrl::fromLocalFile("/tmp/test.txt") });
+    worker->shredFile({ QUrl::fromLocalFile(path) });
 
     EXPECT_EQ(finishedSpy.count(), 1);
 
@@ -135,61 +212,45 @@ TEST_F(UT_FileShredWorker, shredFile_ProcessStartFailed_EmitsFailure)
 // PMS:333321 大批量文件粉碎时 shred 命令按 kPerMaxCount=50 分批执行，120 个文件应产生 3 次 QProcess::start
 TEST_F(UT_FileShredWorker, BUG333321_ShredFile_ManyFiles_BatchesIntoGroupsOf50)
 {
-    stub_ext::StubExt stub;
     QTemporaryDir tempDir;
     ASSERT_TRUE(tempDir.isValid());
 
-    // 120 个常规文件路径（不要求真实存在：isSymLink/isDir 为假即按普通文件处理）
+    // 必须是真实存在的普通文件：判定走 lstat()，不存在的路径会被归为特殊文件而不进 shred。
     const int kTotal = 120;
-    QStringList paths;
-    for (int i = 0; i < kTotal; ++i)
-        paths << tempDir.filePath(QString("shred-%1.dat").arg(i));
-
-    stub.set_lamda(ADDR(QFileInfo, isSymLink), []() { return false; });
-    stub.set_lamda(ADDR(QFileInfo, isDir), []() { return false; });
-
-    int startCalls = 0;
-    stub.set_lamda(static_cast<void (QProcess::*)(const QString &, const QStringList &, QIODevice::OpenMode)>(&QProcess::start),
-                   [&startCalls](QProcess *, const QString &, const QStringList &, QIODevice::OpenMode) { ++startCalls; });
-    stub.set_lamda(ADDR(QProcess, waitForStarted), []() { return true; });
-    stub.set_lamda(static_cast<QProcess::ProcessState (QProcess::*)() const>(&QProcess::state),
-                   []() { return QProcess::NotRunning; });
-    stub.set_lamda(static_cast<int (QProcess::*)() const>(&QProcess::exitCode),
-                   []() { return 0; });
-
     QList<QUrl> urls;
-    for (const QString &p : paths)
-        urls << QUrl::fromLocalFile(p);
+    for (int i = 0; i < kTotal; ++i) {
+        const QString path = tempDir.filePath(QString("shred-%1.dat").arg(i));
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("x");
+        f.close();
+        urls << QUrl::fromLocalFile(path);
+    }
 
+    installShredStartCounter();
     worker->shredFile(urls);
 
     // 修复前不分批，start 只被调用 1 次；修复后 ceil(120/50)=3 次
-    EXPECT_EQ(startCalls, 3);
+    EXPECT_EQ(m_startCalls, 3);
 }
 
 // PMS:333321 恰好 50 个文件边界情况下只应启动 1 个 shred 进程
 TEST_F(UT_FileShredWorker, BUG333321_ShredFile_Exactly50Files_SingleBatch)
 {
-    stub_ext::StubExt stub;
     QTemporaryDir tempDir;
     ASSERT_TRUE(tempDir.isValid());
 
-    stub.set_lamda(ADDR(QFileInfo, isSymLink), []() { return false; });
-    stub.set_lamda(ADDR(QFileInfo, isDir), []() { return false; });
-
-    int startCalls = 0;
-    stub.set_lamda(static_cast<void (QProcess::*)(const QString &, const QStringList &, QIODevice::OpenMode)>(&QProcess::start),
-                   [&startCalls](QProcess *, const QString &, const QStringList &, QIODevice::OpenMode) { ++startCalls; });
-    stub.set_lamda(ADDR(QProcess, waitForStarted), []() { return true; });
-    stub.set_lamda(static_cast<QProcess::ProcessState (QProcess::*)() const>(&QProcess::state),
-                   []() { return QProcess::NotRunning; });
-    stub.set_lamda(static_cast<int (QProcess::*)() const>(&QProcess::exitCode),
-                   []() { return 0; });
-
     QList<QUrl> urls;
-    for (int i = 0; i < 50; ++i)
-        urls << QUrl::fromLocalFile(tempDir.filePath(QString("edge-%1.dat").arg(i)));
+    for (int i = 0; i < 50; ++i) {
+        const QString path = tempDir.filePath(QString("edge-%1.dat").arg(i));
+        QFile f(path);
+        ASSERT_TRUE(f.open(QIODevice::WriteOnly));
+        f.write("x");
+        f.close();
+        urls << QUrl::fromLocalFile(path);
+    }
 
+    installShredStartCounter();
     worker->shredFile(urls);
 
     EXPECT_EQ(m_startCalls, 1);

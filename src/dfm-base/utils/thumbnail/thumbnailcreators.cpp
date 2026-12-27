@@ -33,7 +33,7 @@
 #include <poppler/cpp/poppler-page.h>
 #include <poppler/cpp/poppler-page-renderer.h>
 
-#ifdef DFM_ENABLE_APPIMAGE
+#ifndef DFM_DISABLE_APPIMAGE
 #include <appimage/appimage.h>
 #endif
 
@@ -571,7 +571,7 @@ QImage ThumbnailCreators::pdfThumbnailCreator(const QString &filePath, Thumbnail
 
 QImage ThumbnailCreators::appimageThumbnailCreator(const QString &filePath, ThumbnailSize size)
 {
-#ifndef DFM_ENABLE_APPIMAGE
+#ifdef DFM_DISABLE_APPIMAGE
     Q_UNUSED(filePath);
     Q_UNUSED(size);
     return QImage();
